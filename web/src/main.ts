@@ -114,6 +114,7 @@ import {
   SpotifyApiError,
   type SpotifyTrackRef,
 } from './spotify';
+import { buildNotFoundItem } from './itunes';
 import { getPublicToken } from './publicToken';
 import { initStemSharing } from './stemSharingUi';
 
@@ -1047,9 +1048,7 @@ function renderCollectionUnresolved(): void {
 
   const frag = document.createDocumentFragment();
   for (const line of unresolved) {
-    const li = document.createElement('li');
-    li.textContent = line;
-    frag.appendChild(li);
+    frag.appendChild(buildNotFoundItem(line));
   }
   notFoundList.appendChild(frag);
   notFoundSection.classList.remove('hidden');
@@ -1080,9 +1079,7 @@ function refreshDiskUnresolved(): void {
 
   const frag = document.createDocumentFragment();
   for (const line of unresolved) {
-    const li = document.createElement('li');
-    li.textContent = line;
-    frag.appendChild(li);
+    frag.appendChild(buildNotFoundItem(line));
   }
   diskNotFoundList.appendChild(frag);
   diskNotFoundSection.classList.remove('hidden');
