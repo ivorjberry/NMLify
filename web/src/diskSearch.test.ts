@@ -9,6 +9,7 @@ import {
   fuzzyMatchFiles,
   indexAudioFileHandles,
   locationFromRelativePath,
+  resolveRootPrefix,
   parseFilename,
   scanFileList,
   type DiskFile,
@@ -310,6 +311,23 @@ describe('locationFromRelativePath', () => {
       '@DIR': '/:Users/:dj/:Music/:house/:',
       '@FILE': 'song.mp3',
     });
+  });
+});
+
+describe('resolveRootPrefix', () => {
+  it('appends the picked folder when the typed path is its parent', () => {
+    expect(resolveRootPrefix('M:\\', 'Music')).toBe('M:\\Music');
+    expect(resolveRootPrefix('C:\\Users\\ivorj\\Music\\iTunes', 'iTunes Media'))
+      .toBe('C:\\Users\\ivorj\\Music\\iTunes\\iTunes Media');
+  });
+
+  it('leaves a path alone when it already ends with the picked folder', () => {
+    expect(resolveRootPrefix('M:\\Music\\', 'music')).toBe('M:\\Music\\');
+    expect(resolveRootPrefix('D:/Library', 'Library')).toBe('D:/Library');
+  });
+
+  it('keeps blank paths blank', () => {
+    expect(resolveRootPrefix('  ', 'Music')).toBe('');
   });
 });
 

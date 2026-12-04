@@ -50,6 +50,7 @@ import {
   diskMatchToEntry,
   buildVolumeIdMap,
   fuzzyMatchFiles,
+  resolveRootPrefix,
   scanFileList,
   type WalkableDirectoryHandle,
 } from './diskSearch';
@@ -1489,7 +1490,8 @@ function setSourceStatus(source: InMemorySource, msg: string, kind: InMemorySour
  *  source's then-current prefix. */
 function restampSourcePrefix(source: InMemorySource, newPrefix: string): void {
   source.rootPrefix = newPrefix;
-  for (const f of source.files) f.rootPrefix = newPrefix;
+  const resolved = resolveRootPrefix(newPrefix, source.displayName);
+  for (const f of source.files) f.rootPrefix = resolved;
 }
 
 async function scanSource(source: InMemorySource): Promise<void> {
@@ -1504,7 +1506,7 @@ async function scanSource(source: InMemorySource): Promise<void> {
   try {
     const scanned = await collectAudioFilesFromHandle(
       asWalkable(source.handle),
-      source.rootPrefix,
+      resolveRootPrefix(source.rootPrefix, source.displayName),
       (count) => {
         setSourceStatus(source, `Scanning… ${count.toLocaleString()} files seen`, '');
         renderSources();
@@ -1594,7 +1596,7 @@ async function repickFallback(source: InMemorySource): Promise<void> {
   const filesArr = Array.from(files);
   const scannable = scanFileList(
     filesArr.map((f) => ({ name: f.name, webkitRelativePath: f.webkitRelativePath })),
-    source.rootPrefix,
+    resolveRootPrefix(source.rootPrefix, source.displayName),
   );
   // Tag-read pass on the legacy-picker path: we already have File blobs
   // from the <input>. scanFileList filters in order, so we walk filesArr
@@ -1816,7 +1818,7 @@ function renderSourceRow(source: InMemorySource): HTMLLIElement {
   prefixLabel.textContent = 'Root path (optional)';
   const prefixInput = document.createElement('input');
   prefixInput.type = 'text';
-  prefixInput.placeholder = 'e.g. D:\\Music\\Library';
+  prefixInput.placeholder = `e.g. D:\\Music\\${source.displayName || 'Library'}`;
   prefixInput.value = source.rootPrefix;
   prefixInput.addEventListener('input', () => {
     restampSourcePrefix(source, prefixInput.value);

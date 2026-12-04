@@ -399,6 +399,20 @@ export function fuzzyMatchFiles(
   return results;
 }
 
+/** The folder the user picked is part of every file's real path, but it's
+ *  easy to type its *parent* as the "root path". Browsers can't tell us the
+ *  absolute path, only the picked folder's name, so when the typed path
+ *  doesn't already end in that name, append it. Blank stays blank. */
+export function resolveRootPrefix(typed: string, pickedFolderName: string): string {
+  const trimmed = typed.trim();
+  const folder = pickedFolderName.trim();
+  if (!trimmed || !folder || /[\\/:]/.test(folder)) return trimmed;
+  const root = trimmed.replace(/[\\/]+$/, '');
+  const last = root.split(/[\\/]/).pop() ?? '';
+  if (last.toLowerCase() === folder.toLowerCase()) return trimmed;
+  return `${root}\\${folder}`;
+}
+
 /** Build Traktor NML LOCATION attributes from an absolute root + a relative
  *  path. Handles either back- or forward-slash input for the root, and
  *  Windows-style drive prefixes (e.g. "D:"). Mirrors
