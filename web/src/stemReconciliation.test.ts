@@ -35,7 +35,7 @@ describe('reconcileGeneratedStems', () => {
   it('reports duplicate mappings and marked tracks missing sidecars', () => {
     const marked = {
       '@AUDIO_ID': AUDIO_ID,
-      INFO: { '@COMMENT2': 'set prep NMLIFY_STEM' },
+      INFO: { '@COMMENT2': 'set prep STEM' },
     };
     const report = reconcileGeneratedStems(
       [entry('first.m4a', marked), entry('second.m4a', marked)],
@@ -45,11 +45,21 @@ describe('reconcileGeneratedStems', () => {
     expect(report.missingMarkedSidecars).toHaveLength(2);
   });
 
+  it('honours a custom marker and ignores the default when one is set', () => {
+    const marked = entry('custom.m4a', {
+      '@AUDIO_ID': AUDIO_ID,
+      INFO: { '@COMMENT2': 'prep NMLIFY_STEM' },
+    });
+    expect(reconcileGeneratedStems([marked], new Set()).missingMarkedSidecars).toHaveLength(0);
+    expect(reconcileGeneratedStems([marked], new Set(), 'nmlify_stem').missingMarkedSidecars)
+      .toHaveLength(1);
+  });
+
   it('does not expect generated sidecars for packaged stems', () => {
     const report = reconcileGeneratedStems([
       entry('packaged.stem.mp4', {
         STEMS: {},
-        INFO: { '@COMMENT2': 'NMLIFY_STEM' },
+        INFO: { '@COMMENT2': 'STEM' },
       }),
     ], new Set());
     expect(report.missingMarkedSidecars).toEqual([]);

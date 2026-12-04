@@ -26,7 +26,11 @@ import {
   formatDuplicateReviewReport,
   type DuplicateReviewGroup,
 } from './duplicateReview';
-import { buildAllStemEntries } from './stemLibrary';
+import {
+  DEFAULT_STEM_MARKER,
+  buildAllStemEntries,
+  normalizeStemMarker,
+} from './stemLibrary';
 import {
   formatStemReconciliationReport,
   recoverOrphansFromBackups,
@@ -180,6 +184,8 @@ export function initStemSharing(): void {
   const libraryFolderBtn = el<HTMLButtonElement>('stem-library-folder-btn');
   const libraryFolderStatus = el<HTMLElement>('stem-library-folder-status');
   const libraryMarkerInput = el<HTMLInputElement>('stem-library-marker-input');
+  const libraryMarkerText = el<HTMLInputElement>('stem-marker-text-input');
+  const reconcileMarkerText = el<HTMLInputElement>('reconcile-marker-text-input');
   const libraryDownloadBtn = el<HTMLButtonElement>('stem-library-download-btn');
   const libraryStatus = el<HTMLElement>('stem-library-status');
   const reconcileCollectionInput =
@@ -257,6 +263,18 @@ export function initStemSharing(): void {
 
   packageNameInput.value = defaultPackageName();
 
+  const MARKER_STORAGE_KEY = 'nmlify-stem-marker';
+  function loadStoredMarker(): string {
+    try {
+      return normalizeStemMarker(localStorage.getItem(MARKER_STORAGE_KEY));
+    } catch {
+      return DEFAULT_STEM_MARKER;
+    }
+  }
+  function currentMarker(): string {
+    return normalizeStemMarker(libraryMarkerText.value);
+  }
+  libraryMarkerText.value = reconcileMarkerText.value = loadStoredMarker();
   if (!supported) {
     libraryFolderBtn.disabled = true;
     libraryFolderStatus.textContent =
@@ -356,13 +374,14 @@ export function initStemSharing(): void {
       libraryCollection,
       libraryStemPaths,
       libraryMarkerInput.checked,
+      currentMarker(),
     );
     if (entries.length === 0) return;
     triggerDownload('All Stems.nml', buildNmlPlaylist('All Stems', entries));
     libraryStatus.textContent =
       `Downloaded All Stems.nml with ${entries.length.toLocaleString()} ` +
       `entr${entries.length === 1 ? 'y' : 'ies'}` +
-      `${libraryMarkerInput.checked ? ' tagged in Comment 2.' : '.'}`;
+      `${libraryMarkerInput.checked ? ` tagged "${currentMarker()}" in Comment 2.` : '.'}`;
     libraryStatus.className = 'status ok';
   });
 
@@ -403,6 +422,7 @@ export function initStemSharing(): void {
     const report = reconcileGeneratedStems(
       reconciliationCollection,
       reconciliationStemPaths,
+      currentMarker(),
     );
     reconciliationReport = report;
     const issueCount =
@@ -445,6 +465,18 @@ export function initStemSharing(): void {
         `${entry.artist} - ${entry.title} — ${entry.location}`),
     );
   }
+
+  function onMarkerEdited(source: HTMLInputElement, other: HTMLInputElement): void {
+    other.value = source.value;
+    try {
+      localStorage.setItem(MARKER_STORAGE_KEY, currentMarker());
+    } catch {
+      // Storage unavailable (private mode); the marker still applies this session.
+    }
+    updateReconciliation();
+  }
+  libraryMarkerText.addEventListener('input', () => onMarkerEdited(libraryMarkerText, reconcileMarkerText));
+  reconcileMarkerText.addEventListener('input', () => onMarkerEdited(reconcileMarkerText, libraryMarkerText));
 
   reconcileCollectionInput.addEventListener('change', async () => {
     const file = reconcileCollectionInput.files?.[0];

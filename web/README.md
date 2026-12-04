@@ -139,7 +139,7 @@ npm run preview  # serves the built bundle
 
 The **Traktor Utilities** tab includes a **Stem Library** tool that creates an
 `All Stems.nml` playlist from packaged stem entries and verified generated stem
-sidecars. It can optionally append `NMLIFY_STEM` to Comment 2 in the exported
+sidecars. It can optionally append a marker (default `STEM`, editable) to Comment 2 in the exported
 entries so the marker can be tested with Traktor Smartlists; existing Comment 2
 text is preserved.
 
