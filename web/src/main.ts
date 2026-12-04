@@ -48,6 +48,7 @@ import {
   type DiskFile,
   type DiskFileIndex,
   diskMatchToEntry,
+  buildVolumeIdMap,
   fuzzyMatchFiles,
   scanFileList,
   type WalkableDirectoryHandle,
@@ -2029,6 +2030,7 @@ async function runDiskMatch(): Promise<void> {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
 
+    const volumeIds = buildVolumeIdMap(loadedCollection ?? []);
     const groups: ReviewGroup[] = [];
     for (const [trackStr, matches] of aggregated) {
       const sep = trackStr.indexOf(' - ');
@@ -2039,13 +2041,11 @@ async function runDiskMatch(): Promise<void> {
         spotifyArtists: artists,
         spotifyTitle: title,
         candidates: matches.map((m) => ({
-          entry: diskMatchToEntry(m.file, trackStr),
+          entry: diskMatchToEntry(m.file, trackStr, volumeIds),
           score: m.score,
-          // Show what we actually know about the file on disk, not the
-          // searched-for Spotify title (the entry still carries the
-          // Spotify metadata for the eventual Traktor export). Prefer
-          // ID3/MP4 tags when present; otherwise fall back to the
-          // parsed filename.
+          // Show what we actually know about the file on disk (tags, else
+          // parsed filename). The exported entry uses the file's tags too,
+          // falling back to the Spotify title/artist when it has none.
           display: {
             primary: candidateDisplayPrimary(m.file),
             path: m.file.relativeDir
@@ -2063,6 +2063,22 @@ async function runDiskMatch(): Promise<void> {
     diskMatchStatus.textContent =
       `Found disk matches for ${groups.length} of ${totalTracks} unresolved track${totalTracks === 1 ? '' : 's'}.`;
     diskMatchStatus.className = groups.length > 0 ? 'status ok' : 'status warn';
+
+    // Drives with no entries in the loaded collection have no known
+    // VOLUMEID, so Traktor may report those files as missing on import.
+    const unknownDrives = new Set<string>();
+    for (const g of groups) {
+      for (const c of g.candidates) {
+        const volume = c.entry.LOCATION['@VOLUME'];
+        if (volume && !volumeIds.has(volume.toUpperCase())) unknownDrives.add(volume);
+      }
+    }
+    if (unknownDrives.size > 0) {
+      diskMatchStatus.textContent +=
+        ` Note: your collection has no tracks on ${[...unknownDrives].join(', ')}, so Traktor ` +
+        'may not locate those files when you import the playlist.';
+      diskMatchStatus.className = 'status warn';
+    }
   } catch (err) {
     // Without this, an unexpected throw used to be swallowed silently
     // and the button just appeared to do nothing.
