@@ -1,20 +1,37 @@
-/** Build an Apple Music / iTunes store search URL for an
- *  "Artist - Title" label (as produced by the collection/disk searches). */
-export function itunesSearchUrl(label: string): string {
-  const term = label.replace(' - ', ' ').trim();
-  return `https://music.apple.com/search?term=${encodeURIComponent(term)}`;
+/** Encode an "Artist - Title" label (as produced by the collection/disk
+ *  searches) as a search term. */
+function searchTerm(label: string): string {
+  return encodeURIComponent(label.replace(' - ', ' ').trim());
 }
 
-/** Create a list item showing `label` plus a link that opens an iTunes
- *  store search for it in a new tab. */
+/** Search URL that opens in the installed iTunes desktop app via the
+ *  itms:// protocol handler the app registers. */
+export function itunesSearchUrl(label: string): string {
+  return `itms://itunes.apple.com/search?term=${searchTerm(label)}&media=music`;
+}
+
+/** Apple Music web search, for machines without the iTunes app. */
+export function appleMusicWebUrl(label: string): string {
+  return `https://music.apple.com/search?term=${searchTerm(label)}`;
+}
+
+/** Create a list item showing `label` plus a link that searches in the
+ *  iTunes app, with an Apple Music web fallback. */
 export function buildNotFoundItem(label: string): HTMLLIElement {
   const li = document.createElement('li');
   li.append(`${label} `);
-  const a = document.createElement('a');
-  a.href = itunesSearchUrl(label);
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  a.textContent = '(search iTunes)';
-  li.appendChild(a);
+
+  const app = document.createElement('a');
+  app.href = itunesSearchUrl(label);
+  app.textContent = '(search iTunes)';
+  li.appendChild(app);
+
+  li.append(' ');
+  const web = document.createElement('a');
+  web.href = appleMusicWebUrl(label);
+  web.target = '_blank';
+  web.rel = 'noopener noreferrer';
+  web.textContent = '(web)';
+  li.appendChild(web);
   return li;
 }
