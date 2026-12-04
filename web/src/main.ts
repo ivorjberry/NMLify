@@ -983,7 +983,7 @@ async function restoreGeneratedStemsFolder(): Promise<void> {
 void restoreGeneratedStemsFolder();
 
 function refreshMatchButton(): void {
-  matchBtn.disabled = !(loadedCollection && lastPlaylist);
+  // Match stays clickable so a premature click can say what's missing.
   const disableDownload = totalSelected() === 0;
   downloadBtn.disabled = disableDownload;
   diskDownloadBtn.disabled = disableDownload;
@@ -1086,6 +1086,17 @@ function refreshDiskUnresolved(): void {
 }
 
 matchBtn.addEventListener('click', () => {
+  // Check inputs first so a premature click explains itself without
+  // wiping any existing results.
+  const missing: string[] = [];
+  if (!lastPlaylist) missing.push('No playlist fetched — fetch a Spotify playlist first (step 2).');
+  if (!loadedCollection || !collectionIndex) missing.push('No collection loaded — load your collection.nml first.');
+  if (missing.length > 0) {
+    matchStatus.textContent = missing.join(' ');
+    matchStatus.className = 'status err';
+    return;
+  }
+
   resetCollectionReview();
   resetDiskReview();
   // Step 5 stays visible at all times now -- gating happens at the button
@@ -1094,11 +1105,7 @@ matchBtn.addEventListener('click', () => {
   // search disappear after every Match click.
   refreshMatchButton();
 
-  if (!loadedCollection || !collectionIndex || !lastPlaylist) {
-    matchStatus.textContent = 'Load a collection and fetch a playlist first.';
-    matchStatus.className = 'status warn';
-    return;
-  }
+  if (!loadedCollection || !collectionIndex || !lastPlaylist) return;
 
   const ratio = clampRatio(parseInt(fuzzyRatioInput.value, 10));
   fuzzyRatioInput.value = String(ratio);
