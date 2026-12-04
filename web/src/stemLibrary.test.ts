@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { NmlEntry } from './nml';
 import {
-  STEM_COMMENT_MARKER,
+  DEFAULT_STEM_MARKER,
   buildAllStemEntries,
+  normalizeStemMarker,
 } from './stemLibrary';
 
 const AUDIO_ID =
@@ -37,9 +38,17 @@ describe('buildAllStemEntries', () => {
     const first = buildAllStemEntries([source], new Set(), true)[0]!;
     const second = buildAllStemEntries([first], new Set(), true)[0]!;
 
-    expect(first.INFO?.['@COMMENT2']).toBe(`existing note ${STEM_COMMENT_MARKER}`);
-    expect(second.INFO?.['@COMMENT2']).toBe(`existing note ${STEM_COMMENT_MARKER}`);
+    expect(first.INFO?.['@COMMENT2']).toBe(`existing note ${DEFAULT_STEM_MARKER}`);
+    expect(second.INFO?.['@COMMENT2']).toBe(`existing note ${DEFAULT_STEM_MARKER}`);
     expect(source.INFO?.['@COMMENT2']).toBe('existing note');
+  });
+
+  it('uses a custom marker when provided and falls back to STEM when blank', () => {
+    const source = entry('packaged.stem.mp4', { STEMS: {} });
+    expect(buildAllStemEntries([source], new Set(), true, 'my stem')[0]!.INFO?.['@COMMENT2'])
+      .toBe('mystem');
+    expect(normalizeStemMarker('   ')).toBe('STEM');
+    expect(DEFAULT_STEM_MARKER).toBe('STEM');
   });
 
   it('de-duplicates repeated collection locations', () => {

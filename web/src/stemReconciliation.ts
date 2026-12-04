@@ -1,6 +1,6 @@
 import { generatedStemPathForEntry } from './generatedStems';
 import { isStemEntry, type NmlEntry } from './nml';
-import { hasStemCommentMarker } from './stemLibrary';
+import { DEFAULT_STEM_MARKER, hasStemCommentMarker } from './stemLibrary';
 
 export interface ReconciliationEntry {
   artist: string;
@@ -55,6 +55,7 @@ function describeEntry(entry: NmlEntry, expectedPath: string | null): Reconcilia
 export function reconcileGeneratedStems(
   collection: readonly NmlEntry[],
   availablePaths: ReadonlySet<string>,
+  marker: string = DEFAULT_STEM_MARKER,
 ): StemReconciliationReport {
   const mappings = new Map<string, ReconciliationEntry[]>();
   const missingMarkedSidecars: ReconciliationEntry[] = [];
@@ -69,7 +70,7 @@ export function reconcileGeneratedStems(
       mappings.set(normalized, mapped);
     }
 
-    if (!hasStemCommentMarker(entry) || isStemEntry(entry)) continue;
+    if (!hasStemCommentMarker(entry, marker) || isStemEntry(entry)) continue;
     const described = describeEntry(entry, expectedPath);
     if (!normalized) {
       unresolvedMarkedEntries.push(described);
