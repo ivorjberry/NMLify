@@ -5,9 +5,11 @@ import {
   buildFileIndex,
   collectAudioFilesFromHandle,
   diskMatchToEntry,
+  buildVolumeIdMap,
   fuzzyMatchFiles,
   indexAudioFileHandles,
   locationFromRelativePath,
+  resolveRootPrefix,
   parseFilename,
   scanFileList,
   type DiskFile,
@@ -312,6 +314,23 @@ describe('locationFromRelativePath', () => {
   });
 });
 
+describe('resolveRootPrefix', () => {
+  it('appends the picked folder when the typed path is its parent', () => {
+    expect(resolveRootPrefix('M:\\', 'Music')).toBe('M:\\Music');
+    expect(resolveRootPrefix('C:\\Users\\ivorj\\Music\\iTunes', 'iTunes Media'))
+      .toBe('C:\\Users\\ivorj\\Music\\iTunes\\iTunes Media');
+  });
+
+  it('leaves a path alone when it already ends with the picked folder', () => {
+    expect(resolveRootPrefix('M:\\Music\\', 'music')).toBe('M:\\Music\\');
+    expect(resolveRootPrefix('D:/Library', 'Library')).toBe('D:/Library');
+  });
+
+  it('keeps blank paths blank', () => {
+    expect(resolveRootPrefix('  ', 'Music')).toBe('');
+  });
+});
+
 describe('diskMatchToEntry', () => {
   const file: DiskFile = {
     rootPrefix: 'D:\\Music',
@@ -319,6 +338,7 @@ describe('diskMatchToEntry', () => {
     filename: 'song.mp3',
     parsedName: 'song',
   };
+  const altFileOnC = (): DiskFile => ({ ...file, rootPrefix: 'C:\\Music' });
 
   it('splits "Artist - Title" into separate fields and pulls the prefix from the file', () => {
     const entry = diskMatchToEntry(file, 'Daft Punk - Around the World');
@@ -335,6 +355,26 @@ describe('diskMatchToEntry', () => {
     const entry = diskMatchToEntry(file, 'Standalone Title');
     expect(entry['@ARTIST']).toBe('');
     expect(entry['@TITLE']).toBe('Standalone Title');
+  });
+
+  it('uses the file\'s own tags for title/artist when present', () => {
+    const tagged: DiskFile = { ...file, tags: { title: 'Real Title', artist: 'Real Artist' } };
+    const entry = diskMatchToEntry(tagged, 'Spotify Artist - Spotify Title');
+    expect(entry['@ARTIST']).toBe('Real Artist');
+    expect(entry['@TITLE']).toBe('Real Title');
+  });
+
+  it('adds the collection\'s VOLUMEID for the file\'s drive, case-insensitively', () => {
+    const volumeIds = buildVolumeIdMap([
+      { LOCATION: { '@VOLUME': 'D:', '@DIR': '/:', '@FILE': 'a.mp3', '@VOLUMEID': 'old' } },
+      { LOCATION: { '@VOLUME': 'd:', '@DIR': '/:', '@FILE': 'b.mp3', '@VOLUMEID': 'abc123' } },
+      { LOCATION: { '@VOLUME': 'D:', '@DIR': '/:', '@FILE': 'c.mp3', '@VOLUMEID': 'abc123' } },
+      { LOCATION: { '@VOLUME': 'C:', '@DIR': '/:', '@FILE': 'd.mp3' } },
+    ]);
+    expect(volumeIds.get('D:')).toBe('abc123');
+    expect(volumeIds.has('C:')).toBe(false);
+    expect(diskMatchToEntry(file, 'X - Y', volumeIds).LOCATION['@VOLUMEID']).toBe('abc123');
+    expect(diskMatchToEntry(altFileOnC(), 'X - Y', volumeIds).LOCATION).not.toHaveProperty('@VOLUMEID');
   });
 
   it('uses the per-file rootPrefix so a combined index can span sources', () => {

@@ -399,6 +399,20 @@ export function fuzzyMatchFiles(
   return results;
 }
 
+/** The folder the user picked is part of every file's real path, but it's
+ *  easy to type its *parent* as the "root path". Browsers can't tell us the
+ *  absolute path, only the picked folder's name, so when the typed path
+ *  doesn't already end in that name, append it. Blank stays blank. */
+export function resolveRootPrefix(typed: string, pickedFolderName: string): string {
+  const trimmed = typed.trim();
+  const folder = pickedFolderName.trim();
+  if (!trimmed || !folder || /[\\/:]/.test(folder)) return trimmed;
+  const root = trimmed.replace(/[\\/]+$/, '');
+  const last = root.split(/[\\/]/).pop() ?? '';
+  if (last.toLowerCase() === folder.toLowerCase()) return trimmed;
+  return `${root}\\${folder}`;
+}
+
 /** Build Traktor NML LOCATION attributes from an absolute root + a relative
  *  path. Handles either back- or forward-slash input for the root, and
  *  Windows-style drive prefixes (e.g. "D:"). Mirrors
@@ -431,13 +445,39 @@ export function locationFromRelativePath(
   };
 }
 
+/** Map each drive volume (e.g. "C:") to the VOLUMEID Traktor recorded for it,
+ *  taken from the loaded collection. Traktor writes a VOLUMEID on every
+ *  entry's LOCATION; entries we synthesize for disk-found files need it too
+ *  or Traktor can't resolve the volume. When a volume has several ids, the
+ *  most common one wins. */
+export function buildVolumeIdMap(collection: readonly NmlEntry[]): Map<string, string> {
+  const counts = new Map<string, Map<string, number>>();
+  for (const entry of collection) {
+    const volume = entry.LOCATION?.['@VOLUME'];
+    const volumeId = entry.LOCATION?.['@VOLUMEID'];
+    if (typeof volume !== 'string' || typeof volumeId !== 'string' || !volume || !volumeId) continue;
+    const key = volume.toUpperCase();
+    const byId = counts.get(key) ?? new Map<string, number>();
+    byId.set(volumeId, (byId.get(volumeId) ?? 0) + 1);
+    counts.set(key, byId);
+  }
+  const out = new Map<string, string>();
+  for (const [volume, byId] of counts) {
+    out.set(volume, [...byId.entries()].sort((a, b) => b[1] - a[1])[0]![0]);
+  }
+  return out;
+}
+
 /** Build a minimal NmlEntry from a disk file + the "Artist - Title" track
- *  string from the not-found list. Splits on the first " - " just like
- *  disk_search.disk_match_to_entry. The root prefix is read directly off
- *  the file so combined indexes spanning multiple sources just work. */
+ *  string from the not-found list. Title/artist come from the file's own
+ *  tags when it has them, otherwise from the Spotify track string (split on
+ *  the first " - ", like disk_search.disk_match_to_entry). The root prefix
+ *  is read directly off the file so combined indexes spanning multiple
+ *  sources just work. `volumeIds` (see buildVolumeIdMap) fills in VOLUMEID. */
 export function diskMatchToEntry(
   file: DiskFile,
   trackName: string,
+  volumeIds?: ReadonlyMap<string, string>,
 ): NmlEntry {
   let artist = '';
   let title = trackName;
@@ -446,9 +486,12 @@ export function diskMatchToEntry(
     artist = trackName.slice(0, sep).trim();
     title = trackName.slice(sep + 3).trim();
   }
+  const location = locationFromRelativePath(file.rootPrefix, file.relativeDir, file.filename);
+  const volumeId = volumeIds?.get(location['@VOLUME'].toUpperCase());
+  if (volumeId) location['@VOLUMEID'] = volumeId;
   return {
-    '@TITLE': title,
-    '@ARTIST': artist,
-    LOCATION: locationFromRelativePath(file.rootPrefix, file.relativeDir, file.filename),
+    '@TITLE': file.tags?.title?.trim() || title,
+    '@ARTIST': file.tags?.artist?.trim() || artist,
+    LOCATION: location,
   };
 }

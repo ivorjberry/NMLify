@@ -133,7 +133,7 @@
         <input id="playlist-name-input" type="text" placeholder="Defaults to the Spotify playlist name" />
       </div>
       <div class="row">
-        <button id="match-btn" disabled>Match playlist against collection</button>
+        <button id="match-btn">Match playlist against collection</button>
       </div>
       <p id="match-status" class="status"></p>
 
@@ -189,7 +189,8 @@
         The <em>Root path</em> field on each row is optional — only fill
         it in if you plan to export a Traktor playlist, so Traktor can
         locate the files on disk (browsers don't share the absolute path
-        for security reasons). Supported formats: MP3, M4A, FLAC, WAV,
+        for security reasons). Enter the full path to the folder you picked,
+        or its parent — NMLify adds the picked folder's name if it's missing. Supported formats: MP3, M4A, FLAC, WAV,
         AIFF, OGG, WMA, ALAC, OPUS, plus Traktor STEM files
         (<code>.stem.mp4</code>, <code>.mp4</code>, or <code>.m4a</code>).
       </p>
@@ -333,11 +334,22 @@
           <h3>3. Download the playlist</h3>
           <label class="stem-marker-option">
             <input id="stem-library-marker-input" type="checkbox" checked />
-            Append <code>NMLIFY_STEM</code> to Comment 2 for Smartlist filtering
+            Append this marker to Comment 2 for Smartlist filtering
           </label>
+          <div class="row">
+            <label for="stem-marker-text-input">Marker</label>
+            <input
+              id="stem-marker-text-input"
+              type="text"
+              value="STEM"
+              maxlength="40"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
           <p class="hint">
             Existing Comment 2 text is preserved. The marker is added only to the exported
-            playlist entries.
+            playlist entries. The same marker is used by Reconcile Stems.
           </p>
           <button id="stem-library-download-btn" type="button" disabled>
             Download All Stems playlist
@@ -371,9 +383,20 @@
         </div>
         <div class="sharing-step">
           <h3>3. Review the report</h3>
+          <div class="row">
+            <label for="reconcile-marker-text-input">Stem marker in Comment 2</label>
+            <input
+              id="reconcile-marker-text-input"
+              type="text"
+              value="STEM"
+              maxlength="40"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
           <p class="hint">
-            Missing sidecars are reported only for tracks marked
-            <code>NMLIFY_STEM</code>. A collection alone cannot indicate whether an
+            Missing sidecars are reported only for tracks whose Comment 2 contains this
+            marker. A collection alone cannot indicate whether an
             unmarked track was intended to have generated stems.
           </p>
           <p id="reconcile-summary" class="status">

@@ -48,7 +48,9 @@ import {
   type DiskFile,
   type DiskFileIndex,
   diskMatchToEntry,
+  buildVolumeIdMap,
   fuzzyMatchFiles,
+  resolveRootPrefix,
   scanFileList,
   type WalkableDirectoryHandle,
 } from './diskSearch';
@@ -982,7 +984,7 @@ async function restoreGeneratedStemsFolder(): Promise<void> {
 void restoreGeneratedStemsFolder();
 
 function refreshMatchButton(): void {
-  matchBtn.disabled = !(loadedCollection && lastPlaylist);
+  // Match stays clickable so a premature click can say what's missing.
   const disableDownload = totalSelected() === 0;
   downloadBtn.disabled = disableDownload;
   diskDownloadBtn.disabled = disableDownload;
@@ -1089,6 +1091,17 @@ function refreshDiskUnresolved(): void {
 }
 
 matchBtn.addEventListener('click', () => {
+  // Check inputs first so a premature click explains itself without
+  // wiping any existing results.
+  const missing: string[] = [];
+  if (!lastPlaylist) missing.push('No playlist fetched — fetch a Spotify playlist first (step 2).');
+  if (!loadedCollection || !collectionIndex) missing.push('No collection loaded — load your collection.nml first.');
+  if (missing.length > 0) {
+    matchStatus.textContent = missing.join(' ');
+    matchStatus.className = 'status err';
+    return;
+  }
+
   resetCollectionReview();
   resetDiskReview();
   // Step 5 stays visible at all times now -- gating happens at the button
@@ -1097,11 +1110,7 @@ matchBtn.addEventListener('click', () => {
   // search disappear after every Match click.
   refreshMatchButton();
 
-  if (!loadedCollection || !collectionIndex || !lastPlaylist) {
-    matchStatus.textContent = 'Load a collection and fetch a playlist first.';
-    matchStatus.className = 'status warn';
-    return;
-  }
+  if (!loadedCollection || !collectionIndex || !lastPlaylist) return;
 
   const ratio = clampRatio(parseInt(fuzzyRatioInput.value, 10));
   fuzzyRatioInput.value = String(ratio);
@@ -1481,7 +1490,8 @@ function setSourceStatus(source: InMemorySource, msg: string, kind: InMemorySour
  *  source's then-current prefix. */
 function restampSourcePrefix(source: InMemorySource, newPrefix: string): void {
   source.rootPrefix = newPrefix;
-  for (const f of source.files) f.rootPrefix = newPrefix;
+  const resolved = resolveRootPrefix(newPrefix, source.displayName);
+  for (const f of source.files) f.rootPrefix = resolved;
 }
 
 async function scanSource(source: InMemorySource): Promise<void> {
@@ -1496,7 +1506,7 @@ async function scanSource(source: InMemorySource): Promise<void> {
   try {
     const scanned = await collectAudioFilesFromHandle(
       asWalkable(source.handle),
-      source.rootPrefix,
+      resolveRootPrefix(source.rootPrefix, source.displayName),
       (count) => {
         setSourceStatus(source, `Scanning… ${count.toLocaleString()} files seen`, '');
         renderSources();
@@ -1586,7 +1596,7 @@ async function repickFallback(source: InMemorySource): Promise<void> {
   const filesArr = Array.from(files);
   const scannable = scanFileList(
     filesArr.map((f) => ({ name: f.name, webkitRelativePath: f.webkitRelativePath })),
-    source.rootPrefix,
+    resolveRootPrefix(source.rootPrefix, source.displayName),
   );
   // Tag-read pass on the legacy-picker path: we already have File blobs
   // from the <input>. scanFileList filters in order, so we walk filesArr
@@ -1808,7 +1818,7 @@ function renderSourceRow(source: InMemorySource): HTMLLIElement {
   prefixLabel.textContent = 'Root path (optional)';
   const prefixInput = document.createElement('input');
   prefixInput.type = 'text';
-  prefixInput.placeholder = 'e.g. D:\\Music\\Library';
+  prefixInput.placeholder = `e.g. D:\\Music\\${source.displayName || 'Library'}`;
   prefixInput.value = source.rootPrefix;
   prefixInput.addEventListener('input', () => {
     restampSourcePrefix(source, prefixInput.value);
@@ -2022,6 +2032,7 @@ async function runDiskMatch(): Promise<void> {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
 
+    const volumeIds = buildVolumeIdMap(loadedCollection ?? []);
     const groups: ReviewGroup[] = [];
     for (const [trackStr, matches] of aggregated) {
       const sep = trackStr.indexOf(' - ');
@@ -2032,13 +2043,11 @@ async function runDiskMatch(): Promise<void> {
         spotifyArtists: artists,
         spotifyTitle: title,
         candidates: matches.map((m) => ({
-          entry: diskMatchToEntry(m.file, trackStr),
+          entry: diskMatchToEntry(m.file, trackStr, volumeIds),
           score: m.score,
-          // Show what we actually know about the file on disk, not the
-          // searched-for Spotify title (the entry still carries the
-          // Spotify metadata for the eventual Traktor export). Prefer
-          // ID3/MP4 tags when present; otherwise fall back to the
-          // parsed filename.
+          // Show what we actually know about the file on disk (tags, else
+          // parsed filename). The exported entry uses the file's tags too,
+          // falling back to the Spotify title/artist when it has none.
           display: {
             primary: candidateDisplayPrimary(m.file),
             path: m.file.relativeDir
@@ -2056,6 +2065,22 @@ async function runDiskMatch(): Promise<void> {
     diskMatchStatus.textContent =
       `Found disk matches for ${groups.length} of ${totalTracks} unresolved track${totalTracks === 1 ? '' : 's'}.`;
     diskMatchStatus.className = groups.length > 0 ? 'status ok' : 'status warn';
+
+    // Drives with no entries in the loaded collection have no known
+    // VOLUMEID, so Traktor may report those files as missing on import.
+    const unknownDrives = new Set<string>();
+    for (const g of groups) {
+      for (const c of g.candidates) {
+        const volume = c.entry.LOCATION['@VOLUME'];
+        if (volume && !volumeIds.has(volume.toUpperCase())) unknownDrives.add(volume);
+      }
+    }
+    if (unknownDrives.size > 0) {
+      diskMatchStatus.textContent +=
+        ` Note: your collection has no tracks on ${[...unknownDrives].join(', ')}, so Traktor ` +
+        'may not locate those files when you import the playlist.';
+      diskMatchStatus.className = 'status warn';
+    }
   } catch (err) {
     // Without this, an unexpected throw used to be swallowed silently
     // and the button just appeared to do nothing.
